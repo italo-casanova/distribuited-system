@@ -1,21 +1,7 @@
 use anyhow::{Context, bail};
+use distribuited_system::*;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct Message {
-    src: String,
-    dest: String,
-    body: Body,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct Body {
-    msg_id: Option<usize>,
-    in_reply_to: Option<usize>,
-    #[serde(flatten)]
-    message_type: MessageType,
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type")]
@@ -38,8 +24,12 @@ struct EchoNode {
     id: usize,
 }
 
-impl EchoNode {
-    pub fn step<W: Write>(&mut self, input: Message, output: &mut W) -> anyhow::Result<()> {
+impl Node<MessageType> for EchoNode {
+    fn step<W: Write>(
+        &mut self,
+        input: Message<MessageType>,
+        output: &mut W,
+    ) -> anyhow::Result<()> {
         match &input.body.message_type {
             MessageType::Init { .. } => {
                 let reply_type = MessageType::InitOk;
@@ -57,7 +47,7 @@ impl EchoNode {
 
     fn reply<W: Write>(
         &mut self,
-        request: &Message,
+        request: &Message<MessageType>,
         message_type: MessageType,
         output: &mut W,
     ) -> anyhow::Result<()> {
@@ -81,19 +71,5 @@ impl EchoNode {
 }
 
 fn main() -> anyhow::Result<()> {
-    let stdin = std::io::stdin().lock();
-    let inputs = serde_json::Deserializer::from_reader(stdin).into_iter::<Message>();
-
-    let mut stdout = std::io::stdout().lock();
-
-    let mut state = EchoNode { id: 0 };
-
-    for input in inputs {
-        let input = input.context("Maelstrom STDIN failed to be deserialized")?;
-        state
-            .step(input, &mut stdout)
-            .context("Node step function call")?;
-    }
-
-    Ok(())
+    main_loop(EchoNode { id: 0 })
 }
